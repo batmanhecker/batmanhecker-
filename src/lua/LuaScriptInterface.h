@@ -169,6 +169,14 @@ public:
 		}
 	}
 
+	void AssertToolEvent()
+	{
+		if (!(eventTraits & (eventTraitInterface | eventTraitTool)))
+		{
+			luaL_error(L, "this functionality is restricted to tool events");
+		}
+	}
+
 	void AssertMutableSimEvent()
 	{
 		if (eventTraits & eventTraitConstSim)
@@ -191,7 +199,10 @@ public:
 		AssertMutableSimEvent();
 		if ((eventTraits & eventTraitMonopartAccess) && monopartAccessPartID != partID)
 		{
-			luaL_error(L, "particle management is restricted to ID %i", monopartAccessPartID);
+			if (partID == -1)
+				luaL_error(L, "particle lifecycle and position management is restricted in this event");
+			else
+				luaL_error(L, "particle management is restricted to ID %i", monopartAccessPartID);
 		}
 	}
 

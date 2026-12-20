@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "simulation/SimulationSettings.h"
+#include "FpsLimit.h"
 
 class GameModel;
 class Simulation;
@@ -28,8 +29,16 @@ public:
 	void SetAirMode(int airMode);
 	float GetAmbientAirTemperature();
 	void SetAmbientAirTemperature(float ambientAirTemp);
+	float GetEdgePressure();
+	void SetEdgePressure(float edgePressure);
+	float GetEdgeVelocityX();
+	void SetEdgeVelocityX(float edgeVelocityX);
+	float GetEdgeVelocityY();
+	void SetEdgeVelocityY(float edgeVelocityY);
 	float GetVorticityCoeff();
 	void SetVorticityCoeff(float vorticityCoeff);
+	int GetConvectionMode();
+	void SetConvectionMode(int convMode);
 	int GetEdgeMode();
 	void SetEdgeMode(int edgeMode);
 	TempScale GetTemperatureScale();
@@ -76,5 +85,9 @@ public:
 	void SetRedirectStd(bool newRedirectStd);
 	bool GetAutoStartupRequest();
 	void SetAutoStartupRequest(bool newAutoStartupRequest);
+	SimFpsLimit GetFpsLimit();
+	void SetFpsLimit(SimFpsLimit newFpsLimit);
+	DrawLimit GetDrawLimit();
+	void SetDrawLimit(DrawLimit newDrawLimit);
 	virtual ~OptionsModel();
 };

@@ -1,7 +1,7 @@
-The Powder Toy - February 2025
+The Powder Toy - June 2026
 ==========================
 
-Get the latest version [from the Powder Toy website](https://powdertoy.co.uk/Download.html).
+Get the latest version [from the Powder Toy website](https://powdertoy.co.uk/Download.html). We're also on [Steam](https://store.steampowered.com/app/1148350/The_Powder_Toy/).
 
 To use online features such as saving, you need to [register an account](https://powdertoy.co.uk/Register.html).
 You can also visit [the official TPT forum](https://powdertoy.co.uk/Discussions/Categories/Index.html).
@@ -40,7 +40,6 @@ Special Thanks
 Libraries and other assets used
 ===========================================================================
 
-* [BSON](https://github.com/interactive-matter/bson-c)
 * [bzip2](http://www.bzip.org/)
 * [FFTW](http://fftw.org/)
 * [JsonCpp](https://github.com/open-source-parsers/jsoncpp)
@@ -124,5 +123,5 @@ Command Line
 | `disable-bluescreen`  | Disable bluescreen handler                       |                                             |
 | `redirect`            | Redirects output to stdout.txt / stderr.txt      |                                             |
 | `console`             | Redirects output to a new console on Windows     |                                             |
-| `cafile:CAFILE`       | Set certificate bundle path                      | `cafile:/etc/ssl/certs/ca-certificates.crt` |
-| `capath:CAPATH`       | Set certificate directory path                   | `capath:/etc/ssl/certs`                     |
+| `cafile:CAFILE`       | Set certificate bundle path (absolute path)      | `cafile:/etc/ssl/certs/ca-certificates.crt` |
+| `capath:CAPATH`       | Set certificate directory path (absolute path)   | `capath:/etc/ssl/certs`                     |

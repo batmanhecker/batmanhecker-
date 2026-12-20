@@ -42,7 +42,7 @@ if host_platform == 'windows'
 	icon_cps_ico_path = ''
 	winutf8_xml_path = ''
 	if windows_icons
-		if host_arch == 'x86' and host_libc == 'mingw'
+		if windows_xp
 			icon_exe_ico_path = join_paths(meson.current_source_dir(), 'icon_exe_xp.ico')
 			icon_cps_ico_path = join_paths(meson.current_source_dir(), 'icon_cps_xp.ico')
 			rc_conf_depend_files += [
@@ -102,7 +102,7 @@ if host_platform == 'windows'
 		depend_files: rc_conf_depend_files,
 	)
 elif host_platform == 'darwin'
-	configure_file(
+	configure_file( # not required by any build target, used by build.sh
 		input: 'Info.template.plist',
 		output: 'Info.plist',
 		configuration: conf_data,
@@ -123,7 +123,7 @@ elif host_platform == 'linux'
 		) ],
 	]
 
-	configure_file(
+	configure_file( # not required by any build target, used by build.sh
 		input: 'appdata.template.xml',
 		output: 'appdata.xml',
 		configuration: conf_data,

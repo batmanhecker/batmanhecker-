@@ -52,13 +52,16 @@ static int useDisplayPreset(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertInterfaceEvent();
-	int cmode = luaL_optint(L, 1, 3)+1;
-	if (cmode == 11)
-		cmode = 0;
+	int cmode = luaL_optint(L, 1, 3);
 	if (cmode >= 0 && cmode <= 10)
-		lsi->gameController->LoadRenderPreset(cmode);
-	else
-		return luaL_error(L, "Invalid display mode");
+	{
+		cmode = (cmode + 1) % 11; // legacy nonsense
+	}
+	if (cmode < 0 || cmode >= int(Renderer::renderModePresets.size()))
+	{
+		return luaL_error(L, "Invalid display preset");
+	}
+	lsi->gameController->LoadRenderPreset(cmode);
 	return 0;
 }
 
@@ -299,6 +302,21 @@ static int heatDisplayAutoArea(lua_State *L)
 	return 4;
 }
 
+static int gridCheckerboard(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	lsi->AssertInterfaceEvent();
+	int acount = lua_gettop(L);
+	if (acount == 0)
+	{
+		lua_pushnumber(L, lsi->gameModel->GetGridCheckerboard());
+		return 1;
+	}
+	int gridCheckerboard = luaL_optint(L, 1, 0);
+	lsi->gameModel->ShowGridCheckerboard(gridCheckerboard);
+	return 0;
+}
+
 void LuaRenderer::Open(lua_State *L)
 {
 	static const luaL_Reg reg[] = {
@@ -320,6 +338,7 @@ void LuaRenderer::Open(lua_State *L)
 		LFUNC(separateThread),
 		LFUNC(heatDisplayLimits),
 		LFUNC(heatDisplayAutoArea),
+		LFUNC(gridCheckerboard),
 #undef LFUNC
 		{ nullptr, nullptr }
 	};
@@ -361,6 +380,7 @@ void LuaRenderer::Open(lua_State *L)
 	LCONST(COLOUR_LIFE);
 	LCONST(COLOUR_GRAD);
 	LCONST(COLOUR_BASC);
+	LCONST(COLOUR_DEST);
 	LCONST(COLOUR_DEFAULT);
 	LCONST(DISPLAY_AIRC);
 	LCONST(DISPLAY_AIRP);

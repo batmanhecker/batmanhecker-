@@ -3,7 +3,7 @@ project('the-powder-toy', 'cpp', version:
 #	                    # A.B.C is the version number shown by meson and by your local builds. note that this version
 #	                    # number is overridden by the tag you push to github, so ghactions builds will show that version
 #	                    # number instead. you can also replace 'the-powder-toy' with your mod's simplified name.
-	'99.3.389', meson_version: '>=0.64.0')
+	'100.1.402', meson_version: '>=0.64.0')
 
 if get_option('prepare')
 	# we're being run by prepare.py in a ghactions workflow only to determine the values of options; exit early
@@ -13,6 +13,7 @@ endif
 target_options = [
 	'cpp_std=c++20',
 	'cpp_rtti=false',
+	'b_ndebug=true', # otherwise we get superfluous asserts in the stdlib, see also Assert.h
 ]
 
 python = import('python')
@@ -38,6 +39,8 @@ if cpp_compiler.get_id() in [ 'msvc', 'clang-cl' ]
 	host_libc = 'msvc'
 elif cpp_compiler.get_id() in [ 'gcc' ] and host_platform == 'windows'
 	host_libc = 'mingw'
+elif cpp_compiler.get_id() in [ 'clang' ] and host_platform == 'windows'
+	host_libc = 'mingwclang'
 elif host_platform in [ 'darwin' ]
 	host_libc = 'macos'
 elif host_platform in [ 'emscripten' ]
@@ -77,10 +80,17 @@ if static_variant == 'none' and host_platform == 'windows' and host_libc == 'msv
 	tpt_libs_static = 'dynamic'
 endif
 tpt_libs_debug = is_debug ? 'debug' : 'release'
-tpt_libs_variant = '@0@-@1@-@2@-@3@'.format(host_arch, host_platform, host_libc, tpt_libs_static)
+host_arch_tlv = host_arch
+x86_sse_level_str = get_option('x86_sse')
+windows_xp = host_platform == 'windows' and host_arch == 'x86' and host_libc == 'mingw'
+if windows_xp and x86_sse_level_str == 'none'
+	host_arch_tlv = 'x86_old'
+	message('using tpt-libs-prebuilt-x86_old-*, I hope you know what you are doing')
+endif
+tpt_libs_variant = '@0@-@1@-@2@-@3@'.format(host_arch_tlv, host_platform, host_libc, tpt_libs_static)
 tpt_libs_vtag = get_option('tpt_libs_vtag')
 if tpt_libs_vtag == ''
-	tpt_libs_vtag = 'v20250901181559'
+	tpt_libs_vtag = 'v20260821222421'
 endif
 if tpt_libs_static != 'none'
 	if tpt_libs_variant not in [
@@ -88,6 +98,7 @@ if tpt_libs_static != 'none'
 		'aarch64-linux-gnu-static',
 		'x86_64-windows-mingw-static',
 		'x86-windows-mingw-static',
+		'x86_old-windows-mingw-static',
 		'x86_64-windows-msvc-static',
 		'x86_64-windows-msvc-dynamic',
 		'x86-windows-msvc-static',
@@ -106,7 +117,14 @@ if tpt_libs_static != 'none'
 	endif
 	tpt_libs = subproject('tpt-libs-prebuilt-@0@-@1@-@2@'.format(tpt_libs_variant, tpt_libs_debug, tpt_libs_vtag))
 else
-	if get_option('workaround_elusive_bzip2')
+	workaround_elusive_bzip2 = get_option('workaround_elusive_bzip2')
+	if workaround_elusive_bzip2 == 'simple'
+		cpp_compiler.check_header('bzlib.h', required: true)
+		meson.override_dependency('bzip2', declare_dependency(
+			dependencies: cpp_compiler.find_library('bz2'),
+			version: '1.0.8-elusive',
+		))
+	elif workaround_elusive_bzip2 == 'manual'
 		bzip2_lib_name = get_option('workaround_elusive_bzip2_lib_name')
 		bzip2_include_name = get_option('workaround_elusive_bzip2_include_name')
 		bzip2_lib_dir = get_option('workaround_elusive_bzip2_lib_dir')
@@ -126,7 +144,6 @@ else
 	endif
 endif
 
-x86_sse_level_str = get_option('x86_sse')
 if x86_sse_level_str == 'auto'
 	if host_machine.cpu_family() == 'x86_64' and host_platform != 'darwin'
 		x86_sse_level = 20
@@ -167,12 +184,19 @@ endif
 if lua_variant == 'none'
 	lua_dep = []
 elif lua_variant == 'lua5.1' or lua_variant == 'lua5.2'
-	lua_dep = dependency(lua_variant + '-c++', static: is_static, required: false)
-	if not lua_dep.found()
-		if not get_option('workaround_noncpp_lua')
-			error('your system @0@ is not compatible with C++, configure with -Dworkaround_noncpp_lua=true to disable this error'.format(lua_variant))
-		endif
+	workaround_noncpp_lua = get_option('workaround_noncpp_lua')
+	if workaround_noncpp_lua
 		lua_dep = dependency(lua_variant, static: is_static)
+	else
+		lua_dep = dependency(lua_variant + '-c++', static: is_static, required: false)
+		if not lua_dep.found()
+			# grabbing this dependency before displaying the error message ensures that if no lua development package is installed at all,
+			# no confusing error message will be shown that suggests that some package is installed, it's just not compatible with C++
+			lua_dep = dependency(lua_variant, static: is_static)
+			if not workaround_noncpp_lua
+				error('your system @0@ is not compatible with C++, configure with -Dworkaround_noncpp_lua=true to disable this error'.format(lua_variant))
+			endif
+		endif
 	endif
 elif lua_variant == 'luajit'
 	lua_dep = dependency('luajit', static: is_static)
@@ -225,7 +249,6 @@ if host_platform == 'emscripten'
 		'-s', 'USE_SDL=2',
 		'-s', 'USE_BZIP2=1',
 		'-s', 'USE_LIBPNG',
-		'-s', 'USE_PTHREADS',
 		'-s', 'DISABLE_EXCEPTION_CATCHING=0',
 		'-gsource-map',
 	]
@@ -342,6 +365,7 @@ endif
 
 copied_dlls = []
 if host_platform == 'windows'
+	windows_xp = host_arch == 'x86' and host_libc == 'mingw'
 	args_ccomp_win = []
 	defs_ccomp_win = [
 		'_WIN32_WINNT=0x0501',
@@ -381,15 +405,6 @@ if host_platform == 'windows'
 		endif
 	endforeach
 	project_cpp_args += args_ccomp_win
-elif host_platform == 'darwin'
-	# work around assertion failure with LTO symbols
-	# https://developer.apple.com/documentation/xcode-release-notes/xcode-15-release-notes#Linking
-	# otherwise we get ld: Assertion failed: (0 && "lto symbol should not be in layout"), function symbolForAtom, file Layout.cpp, line 1447.
-	# TODO: remove when appropriate
-	if is_static and cpp_compiler.has_link_argument('-ld_classic')
-		warning('applying broken apple clang linker workaround with -ld_classic')
-		project_link_args += [ '-ld_classic' ]
-	endif
 elif host_platform == 'android'
 	args_ccomp_android = []
 	if not is_64bit
@@ -424,6 +439,8 @@ elif host_platform == 'linux'
 	ident_platform = is_64bit ? 'LIN64' : 'LIN32'
 elif host_platform == 'darwin'
 	ident_platform = host_arch == 'aarch64' ? 'MACOSARM' : 'MACOSX'
+elif host_platform == 'emscripten'
+	ident_platform = 'EMSCRIPTEN'
 else
 	ident_platform = 'UNKNOWN'
 endif
@@ -442,12 +459,17 @@ subdir('resources')
 foreach embedded_file : embedded_files
 	name = embedded_file[0]
 	file = embedded_file[1]
+	if embedded_file.length() == 2
+		compression = 'none'
+	else
+		compression = embedded_file[2]
+	endif
 	data_files += [ custom_target(
 		'embedded-file-@0@'.format(name),
 		input: file,
 		output: [ '@0@.cpp'.format(name), '@0@.h'.format(name) ],
 		depfile: '@0@.dep'.format(name),
-		command: [ python3_prog, files('resources/to-array.py'), '@OUTPUT0@', '@OUTPUT1@', '@DEPFILE@', '@INPUT@', name ]
+		command: [ python3_prog, files('resources/to-array.py'), '@OUTPUT0@', '@OUTPUT1@', '@DEPFILE@', '@INPUT@', name, compression ]
 	) ]
 endforeach
 
@@ -484,12 +506,16 @@ foreach sta_info : [
 		host_platform == 'android' ? sdl2_dep : [],
 		png_dep,
 		bzip2_dep,
+		threads_dep,
 	] ],
 	[ 'gui', gui_files, [
 		sdl2_dep,
+		threads_dep,
+		json_dep,
 	] ],
 	[ 'simulation', simulation_files, [
 		json_dep,
+		threads_dep,
 	] ],
 ]
 	sta_name = sta_info[0]

@@ -7,6 +7,7 @@
 #include "common/clipboard/Clipboard.h"
 #include "gui/interface/Engine.h"
 #include "gui/game/GameModel.h"
+#include "gui/game/GameView.h"
 #include "client/Client.h"
 
 OptionsModel::OptionsModel(GameModel * gModel_) {
@@ -119,6 +120,39 @@ void OptionsModel::SetAmbientAirTemperature(float ambientAirTemp)
 	notifySettingsChanged();
 }
 
+float OptionsModel::GetEdgePressure()
+{
+	return gModel->GetSimulation()->air->edgePressure;
+}
+void OptionsModel::SetEdgePressure(float edgePressure)
+{
+	GlobalPrefs::Ref().Set("Simulation.EdgePressure", edgePressure);
+	gModel->SetEdgePressure(edgePressure);
+	notifySettingsChanged();
+}
+
+float OptionsModel::GetEdgeVelocityX()
+{
+	return gModel->GetSimulation()->air->edgeVelocityX;
+}
+void OptionsModel::SetEdgeVelocityX(float edgeVelocityX)
+{
+	GlobalPrefs::Ref().Set("Simulation.EdgeVelocityX", edgeVelocityX);
+	gModel->SetEdgeVelocityX(edgeVelocityX);
+	notifySettingsChanged();
+}
+
+float OptionsModel::GetEdgeVelocityY()
+{
+	return gModel->GetSimulation()->air->edgeVelocityY;
+}
+void OptionsModel::SetEdgeVelocityY(float edgeVelocityY)
+{
+	GlobalPrefs::Ref().Set("Simulation.EdgeVelocityY", edgeVelocityY);
+	gModel->SetEdgeVelocityY(edgeVelocityY);
+	notifySettingsChanged();
+}
+
 float OptionsModel::GetVorticityCoeff()
 {
 	return gModel->GetSimulation()->air->vorticityCoeff;
@@ -127,6 +161,17 @@ void OptionsModel::SetVorticityCoeff(float vorticityCoeff)
 {
 	GlobalPrefs::Ref().Set("Simulation.VorticityCoeff", vorticityCoeff);
 	gModel->SetVorticityCoeff(vorticityCoeff);
+	notifySettingsChanged();
+}
+
+int OptionsModel::GetConvectionMode()
+{
+	return gModel->GetSimulation()->air->convectionMode;
+}
+void OptionsModel::SetConvectionMode(int convMode)
+{
+	GlobalPrefs::Ref().Set("Simulation.ConvectionMode", convMode);
+	gModel->SetConvectionMode(convMode);
 	notifySettingsChanged();
 }
 
@@ -370,6 +415,42 @@ void OptionsModel::SetAutoStartupRequest(bool newAutoStartupRequest)
 {
 	GlobalPrefs::Ref().Set("AutoStartupRequest", newAutoStartupRequest);
 	Client::Ref().SetAutoStartupRequest(newAutoStartupRequest);
+	notifySettingsChanged();
+}
+
+SimFpsLimit OptionsModel::GetFpsLimit()
+{
+	return gModel->GetView()->GetSimFpsLimit();
+}
+void OptionsModel::SetFpsLimit(SimFpsLimit newFpsLimit)
+{
+	float saved = 2;
+	if (auto *fpsLimitExplicit = std::get_if<FpsLimitExplicit>(&newFpsLimit))
+	{
+		saved = fpsLimitExplicit->value;
+	}
+	GlobalPrefs::Ref().Set("FpsLimit", saved);
+	return gModel->GetView()->SetSimFpsLimit(newFpsLimit);
+	notifySettingsChanged();
+}
+
+DrawLimit OptionsModel::GetDrawLimit()
+{
+	return ui::Engine::Ref().GetDrawingFrequencyLimit();
+}
+void OptionsModel::SetDrawLimit(DrawLimit newDrawLimit)
+{
+	int saved = 0;
+	if (std::holds_alternative<DrawLimitDisplay>(newDrawLimit))
+	{
+		saved = -1;
+	}
+	if (auto *drawLimitExplicit = std::get_if<DrawLimitExplicit>(&newDrawLimit))
+	{
+		saved = drawLimitExplicit->value;
+	}
+	GlobalPrefs::Ref().Set("DrawLimit", saved);
+	ui::Engine::Ref().SetDrawingFrequencyLimit(newDrawLimit);
 	notifySettingsChanged();
 }
 

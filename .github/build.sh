@@ -24,6 +24,13 @@ if [[ -z             ${APP_ID-} ]]; then >&2 echo             "APP_ID not set"; 
 if [[ -z           ${APP_DATA-} ]]; then >&2 echo           "APP_DATA not set"; exit 1; fi
 if [[ -z         ${APP_VENDOR-} ]]; then >&2 echo         "APP_VENDOR not set"; exit 1; fi
 
+x86_old=no
+bsh_host_arch_init=$BSH_HOST_ARCH
+if [[ $BSH_HOST_ARCH == x86_old ]]; then
+	export BSH_HOST_ARCH=x86
+	x86_old=yes
+fi
+
 case $BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC-$BSH_STATIC_DYNAMIC in
 x86_64-linux-gnu-static) ;;
 x86_64-linux-gnu-dynamic) ;;
@@ -50,6 +57,11 @@ aarch64-android-bionic-static) ;;
 wasm32-emscripten-emscripten-static) ;;
 *) >&2 echo "configuration $BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC-$BSH_STATIC_DYNAMIC is not supported" && exit 1;;
 esac
+
+xp=no
+if [[ $BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC == x86-windows-mingw ]]; then
+	xp=yes
+fi
 
 if [[ $BSH_HOST_PLATFORM == android ]]; then
 	android_platform=android-31
@@ -87,9 +99,9 @@ if [[ -z ${BSH_NO_PACKAGES-} ]]; then
 			fi
 			pacman -S --noconfirm --needed mingw-w64-"$variant"-{gcc,meson}
 			if [[ $BSH_STATIC_DYNAMIC == static ]]; then
-				pacman -S --noconfirm --needed mingw-w64-"$variant"-{cmake,7zip,jq} patch
+				pacman -S --noconfirm --needed p7zip jq cmake patch
 			else
-				pacman -S --noconfirm --needed mingw-w64-"$variant"-{pkgconf,bzip2,luajit,jsoncpp,curl,SDL2,libpng,fftw,jq}
+				pacman -S --noconfirm --needed jq mingw-w64-"$variant"-{pkgconf,bzip2,luajit,jsoncpp,curl,SDL2,libpng,fftw}
 			fi
 			export PKG_CONFIG=$(which pkg-config.exe)
 			if [[ $BSH_LINT == yes ]]; then
@@ -127,7 +139,7 @@ if [[ -z ${BSH_NO_PACKAGES-} ]]; then
 		fi
 		;;
 	emscripten)
-		git clone https://github.com/emscripten-core/emsdk.git --branch 3.1.72
+		git clone https://github.com/emscripten-core/emsdk.git --branch 5.0.7
 		cd emsdk
 		./emsdk install latest
 		./emsdk activate latest
@@ -267,31 +279,18 @@ if [[ $BSH_STATIC_DYNAMIC == static ]]; then
 		c_link_args+=\'-static\',
 		c_link_args+=\'-static-libgcc\',
 		c_link_args+=\'-static-libstdc++\',
-		if [[ $BSH_HOST_ARCH == x86 ]]; then
+		if [[ $xp == yes ]]; then
 			meson_configure+=$'\t'-Dwindows_utf8cp=false
+			if [[ $x86_old == yes ]]; then
+				c_args+=\'-march=pentium\',
+				meson_configure+=$'\t'-Dx86_sse=none
+			else
+				c_args+=\'-march=pentium4\',
+			fi
 		fi
 	elif [[ $BSH_HOST_PLATFORM == linux ]]; then
 		c_link_args+=\'-static-libgcc\',
 		c_link_args+=\'-static-libstdc++\',
-	fi
-else
-	if [[ "$BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC $BSH_BUILD_PLATFORM" == "x86_64-windows-mingw windows" ]]; then
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2=true
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2_include_dir=/ucrt64/include
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2_lib_dir=/ucrt64/lib
-	fi
-	if [[ "$BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC $BSH_BUILD_PLATFORM" == "x86-windows-mingw windows" ]]; then
-		>&2 echo "nyi elusive bzip2"
-		exit 1
-	fi
-	if [[ $BSH_BUILD_PLATFORM == linux ]]; then
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2=true
-	fi
-	if [[ $BSH_BUILD_PLATFORM == darwin ]]; then
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2=true
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2_lib_dir=/usr/local/opt/bzip2/lib
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2_include_dir=/usr/local/opt/bzip2/include
-		meson_configure+=$'\t'-Dworkaround_elusive_bzip2_static=true
 	fi
 fi
 if [[ $BSH_HOST_PLATFORM == linux ]] && [[ $BSH_HOST_ARCH != aarch64 ]]; then
@@ -300,7 +299,7 @@ if [[ $BSH_HOST_PLATFORM == linux ]] && [[ $BSH_HOST_ARCH != aarch64 ]]; then
 	c_link_args+=\'-no-pie\',
 fi
 if [[ $SEPARATE_DEBUG == yes ]] && [[ $BSH_HOST_PLATFORM == emscripten ]]; then
-	c_link_args+=\'-gseparate-dwarf\',
+	c_link_args+=\'-gseparate-dwarf="$DEBUG_ASSET_PATH"\',
 fi
 stable_or_beta=no
 if [[ $RELEASE_TYPE == beta ]]; then
@@ -329,24 +328,17 @@ if [[ $RELEASE_TYPE == snapshot ]] && [[ $MOD_ID != 0 ]]; then
 fi
 if [[ $RELEASE_TYPE == snapshot ]] || [[ $MOD_ID != 0 ]]; then
 	meson_configure+=$'\t'-Dupdate_server=starcatcher.us/TPT
-	if [[ $BSH_HOST_PLATFORM == emscripten ]]; then
-		meson_configure+=$'\t'-Dserver=tptserv.starcatcher.us
-		meson_configure+=$'\t'-Dstatic_server=tptserv.starcatcher.us/Static
-	fi
 fi
 if [[ $RELEASE_TYPE != dev ]]; then
 	meson_configure+=$'\t'-Dignore_updates=false
 fi
 if [[ "$BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC" == "x86_64-windows-mingw" ]]; then
 	meson_configure+=$'\t'--cross-file=.github/mingw-ghactions.ini
-	# there is some mingw bug that only ever manifests on ghactions which makes MakeIco.exe use tons of memory and fail
-	# TODO: remove this hack once we figure out how to fix that
-	meson_configure+=$'\t'-Dwindows_icons=false
 fi
 if [[ "$BSH_HOST_ARCH-$BSH_HOST_PLATFORM-$BSH_HOST_LIBC" == "x86-windows-mingw" ]]; then
 	meson_configure+=$'\t'--cross-file=.github/mingw32-ghactions.ini
-fi
-if [[ $BSH_DEBUG_RELEASE-$BSH_STATIC_DYNAMIC == release-static ]]; then
+elif [[ $BSH_DEBUG_RELEASE-$BSH_STATIC_DYNAMIC == release-static ]]; then
+	# see https://github.com/msys2/MINGW-packages/issues/28779
 	meson_configure+=$'\t'-Dlto=true
 fi
 if [[ $BSH_HOST_PLATFORM-$BSH_HOST_ARCH == darwin-aarch64 ]]; then
@@ -381,7 +373,7 @@ if [[ $RELEASE_TYPE == tptlibsdev ]] && ([[ $BSH_HOST_PLATFORM-$BSH_HOST_LIBC ==
 	tpt_libs_vtag=v00000000000000
 	if [[ ! -f build-tpt-libs/tpt-libs/.ok ]]; then
 		cd build-tpt-libs/tpt-libs
-		BSH_VTAG=$tpt_libs_vtag ./.github/build.sh
+		BSH_HOST_ARCH=$bsh_host_arch_init BSH_VTAG=$tpt_libs_vtag ./.github/build.sh
 		touch .ok
 		cd ../../subprojects
 		for i in tpt-libs-prebuilt-*; do
@@ -404,7 +396,7 @@ if [[ $BSH_HOST_PLATFORM == android ]]; then
 	cat << ANDROID_INI > .github/android-ghactions.ini
 [constants]
 andriod_ndk_toolchain_bin = '$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin'
-andriod_sdk_build_tools = '$ANDROID_SDK_ROOT/build-tools/32.0.0'
+andriod_sdk_build_tools = '$ANDROID_SDK_ROOT/build-tools/35.0.0'
 
 [properties]
 # android_ndk_toolchain_prefix comes from the correct cross-file in ./android/cross
@@ -483,9 +475,7 @@ else
 fi
 
 if [[ $SEPARATE_DEBUG == yes ]] && [[ $BSH_HOST_PLATFORM-$BSH_HOST_LIBC != windows-msvc ]]; then
-	if [[ $BSH_HOST_PLATFORM == emscripten ]]; then
-		mv $APP_EXE.wasm.debug.wasm $DEBUG_ASSET_PATH # yeah >_>
-	else
+	if [[ $BSH_HOST_PLATFORM != emscripten ]]; then
 		$objcopy --only-keep-debug $strip_target $DEBUG_ASSET_PATH
 		$strip --strip-debug --strip-unneeded $strip_target
 		$objcopy --add-gnu-debuglink $DEBUG_ASSET_PATH $strip_target
@@ -539,7 +529,7 @@ if [[ $BSH_HOST_PLATFORM == darwin ]]; then
 	fi
 elif [[ $PACKAGE_MODE == emscripten ]]; then
 	cp resources/serve-wasm.py .
-	tar cvf $ASSET_PATH $APP_EXE.js $APP_EXE.wasm serve-wasm.py
+	tar cvf $ASSET_PATH $APP_EXE.js $APP_EXE.wasm $APP_EXE.wasm.map serve-wasm.py
 elif [[ $PACKAGE_MODE == appimage ]]; then
 	# so far this can only happen with $BSH_HOST_PLATFORM-$BSH_HOST_LIBC == linux-gnu, but this may change later
 	case $BSH_HOST_ARCH in

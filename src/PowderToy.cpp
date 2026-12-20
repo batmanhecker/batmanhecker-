@@ -283,6 +283,10 @@ int Main(int argc, char *argv[])
 		{
 			arguments.insert({ "open", format::URLDecode(str.substr(7 /* length of the "file://" prefix */)) });
 		}
+		else if ((str.EndsWith(".cps") || str.EndsWith(".stm")) && Platform::FileExists(str))
+		{
+			arguments.insert({ "open", str });
+		}
 		else if (str.BeginsWith("ptsave:"))
 		{
 			arguments.insert({ "ptsave", str });
@@ -310,6 +314,42 @@ int Main(int argc, char *argv[])
 		else
 		{
 			arguments.insert({ str, "" }); // so .has_value() is true
+		}
+	}
+
+	struct OpenNone
+	{
+	};
+	using OpenError = String;
+	using OpenSaveFile = std::vector<char>;
+	using OpenResult = std::variant<
+		OpenNone,
+		OpenSaveFile,
+		OpenError
+	>;
+	OpenResult openResult;
+	auto openArg = arguments["open"];
+	if (openArg.has_value())
+	{
+		if constexpr (DEBUG)
+		{
+			std::cout << "Loading " << openArg.value() << std::endl;
+		}
+		if (Platform::FileExists(openArg.value()))
+		{
+			std::vector<char> gameSaveData;
+			if (!Platform::ReadFile(gameSaveData, openArg.value()))
+			{
+				openResult = String("Could not read file");
+			}
+			else
+			{
+				openResult = std::move(gameSaveData);
+			}
+		}
+		else
+		{
+			openResult = String("Could not open file");
 		}
 	}
 
@@ -450,6 +490,19 @@ int Main(int argc, char *argv[])
 	engine.TouchUI = prefs.Get("TouchUI", DEFAULT_TOUCH_UI);
 	engine.windowFrameOps = windowFrameOps;
 
+	if (auto drawLimit = GlobalPrefs::Ref().Get<int>("DrawLimit"); drawLimit && *drawLimit == -1)
+	{
+		engine.SetDrawingFrequencyLimit(DrawLimitDisplay{});
+	}
+	else if (drawLimit && *drawLimit >= DrawLimitExplicit::minSane && *drawLimit < DrawLimitExplicit::maxSane)
+	{
+		engine.SetDrawingFrequencyLimit(DrawLimitExplicit{ *drawLimit });
+	}
+	else
+	{
+		engine.SetDrawingFrequencyLimit(DefaultDrawLimit);
+	}
+
 	SDLOpen();
 
 	if (Client::Ref().IsFirstRun() && FORCE_WINDOW_FRAME_OPS == forceWindowFrameOpsNone)
@@ -474,7 +527,7 @@ int Main(int argc, char *argv[])
 		std::set_terminate(TerminateHandler);
 	}
 
-	if constexpr (X86)
+	if constexpr (X86_KILL_DENORMALS)
 	{
 		X86KillDenormals();
 	}
@@ -485,40 +538,23 @@ int Main(int argc, char *argv[])
 	engine.ShowWindow(gameController->GetView());
 	gameController->InitCommandInterface();
 
-	auto openArg = arguments["open"];
-	if (openArg.has_value())
+	if (auto *openSaveFile = std::get_if<OpenSaveFile>(&openResult))
 	{
-		if constexpr (DEBUG)
+		try
 		{
-			std::cout << "Loading " << openArg.value() << std::endl;
+			auto newFile = std::make_unique<SaveFile>(openArg.value());
+			auto newSave = std::make_unique<GameSave>(std::move(*openSaveFile));
+			newFile->SetGameSave(std::move(newSave));
+			gameController->LoadSaveFile(std::move(newFile));
 		}
-		if (Platform::FileExists(openArg.value()))
+		catch (std::exception & e)
 		{
-			try
-			{
-				std::vector<char> gameSaveData;
-				if (!Platform::ReadFile(gameSaveData, openArg.value()))
-				{
-					new ErrorMessage("Error", "Could not read file");
-				}
-				else
-				{
-					auto newFile = std::make_unique<SaveFile>(openArg.value());
-					auto newSave = std::make_unique<GameSave>(std::move(gameSaveData));
-					newFile->SetGameSave(std::move(newSave));
-					gameController->LoadSaveFile(std::move(newFile));
-				}
-
-			}
-			catch (std::exception & e)
-			{
-				new ErrorMessage("Error", "Could not open save file:\n" + ByteString(e.what()).FromUtf8()) ;
-			}
+			openResult = String("Could not open save file:\n" + ByteString(e.what()).FromUtf8()) ;
 		}
-		else
-		{
-			new ErrorMessage("Error", "Could not open file");
-		}
+	}
+	if (auto *openError = std::get_if<OpenError>(&openResult))
+	{
+		new ErrorMessage("Error", *openError);
 	}
 
 	auto ptsaveArg = arguments["ptsave"];

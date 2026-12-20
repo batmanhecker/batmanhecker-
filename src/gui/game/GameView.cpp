@@ -30,6 +30,7 @@
 #include "simulation/SaveRenderer.h"
 #include "simulation/SimulationData.h"
 #include "simulation/Simulation.h"
+#include "simulation/elements/PLNT.h"
 
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/dialogues/ErrorMessage.h"
@@ -451,6 +452,8 @@ void GameView::SetSample(SimulationSample sample)
 void GameView::SetHudEnable(bool hudState)
 {
 	showHud = hudState;
+	if (!showHud)
+		introText = 0;
 }
 
 bool GameView::GetHudEnable()
@@ -1448,16 +1451,6 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 	case SDL_SCANCODE_F5:
 		c->ReloadSim();
 		break;
-	case SDL_SCANCODE_A:
-		{
-			auto user = Client::Ref().GetAuthUser();
-			if (user && user->UserElevation != User::ElevationNone && ctrl)
-			{
-				ByteString authorString = Client::Ref().GetAuthorInfo().toStyledString();
-				new InformationMessage("Save authorship info", authorString.FromUtf8(), true);
-			}
-		}
-		break;
 	case SDL_SCANCODE_R:
 		if (ctrl)
 			c->ReloadSim();
@@ -1665,6 +1658,14 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 	else if (shift && key == '6')
 	{
 		c->LoadRenderPreset(11);
+	}
+	else if (shift && key == '0')
+	{
+		c->LoadRenderPreset(12);
+	}
+	else if (shift && key == '7')
+	{
+		c->LoadRenderPreset(13);
 	}
 	else if (key >= '0' && key <= '9')
 	{
@@ -2388,11 +2389,30 @@ void GameView::OnDraw()
 				else if (type == PT_FILT)
 				{
 					sampleInfo << c->ElementResolve(type, ctype);
-					String filtModes[] = {"set colour", "AND", "OR", "subtract colour", "red shift", "blue shift", "no effect", "XOR", "NOT", "old QRTZ scattering", "variable red shift", "variable blue shift"};
+					String filtModes[] = {"set colour", "AND", "OR", "AND-NOT", "red shift", "blue shift", "no effect", "XOR", "NOT", "old QRTZ scattering", "variable red shift", "variable blue shift"};
 					if (sample.particle.tmp>=0 && sample.particle.tmp<=11)
 						sampleInfo << " (" << filtModes[sample.particle.tmp] << ")";
 					else
 						sampleInfo << " (unknown mode)";
+				}
+				else if (type == PT_SEED || (type == PT_PLNT && ctype))
+				{
+					sampleInfo << c->ElementResolve(type, ctype);
+
+					auto water = (ctype >> PLNT_LIFE) & 0xFF;
+					auto colour = (ctype >> PLNT_COLOUR) & 0x3F;
+					auto dir = (ctype >> PLNT_DIR) & 7;
+					auto active = ctype & 1;
+
+					static const std::array<String, 8> directions = {"N", "NW", "W", "SW", "S", "SE", "E", "NE"};
+					static const std::array<std::array<String, 4>, 3> colours = {{
+						{{"cc", "cC", "Cc", "CC"}}, {{"mm", "mM", "Mm", "MM"}}, {{"yy", "yY", "Yy", "YY"}} }};
+					auto cyan = (colour >> 4) & 3;
+					auto magenta = (colour >> 2) & 3;
+					auto yellow = colour & 3;
+
+					sampleInfo << " (" << water << " " <<
+						colours[0][cyan] << colours[1][magenta] << colours[2][yellow] << " " << directions[dir] << " " << active << ")";
 				}
 				else
 				{
@@ -2418,9 +2438,7 @@ void GameView::OnDraw()
 				{
 					if (sample.particle.type == PT_CONV)
 					{
-						String elemName = c->ElementResolve(
-							TYP(sample.particle.tmp),
-							ID(sample.particle.tmp));
+						String elemName = c->ElementResolve(sample.particle.tmp, 0);
 						if (elemName == "")
 							sampleInfo << ", Tmp: " << sample.particle.tmp;
 						else
@@ -2515,7 +2533,7 @@ void GameView::OnDraw()
 			if (gravtot)
 				sampleInfo << ", GX: " << sample.GravityVelocityX << " GY: " << sample.GravityVelocityY;
 
-			if (c->GetAHeatEnable())
+			if (c->GetAHeatEnable() && sample.isMouseInSim)
 			{
 				sampleInfo << ", AHeat: ";
 				format::RenderTemperature(sampleInfo, sample.AirTemperature, c->GetTemperatureScale());
@@ -2579,10 +2597,6 @@ void GameView::OnDraw()
 			{
 				fpsInfo << "display";
 			}
-			else if (std::holds_alternative<DrawLimitNone>(drawLimit))
-			{
-				fpsInfo << "none";
-			}
 			else
 			{
 				fpsInfo << std::get<DrawLimitExplicit>(drawLimit).value;
@@ -2619,10 +2633,23 @@ void GameView::OnDraw()
 				fpsInfo << " (default)";
 			}
 		}
+		if (auto *frameTime = c->GetFrameTime())
+		{
+			for (auto &span : frameTime->GetLastSpans())
+			{
+				fpsInfo << "\n";
+				for (int i = 0; i < span.level; ++i)
+				{
+					fpsInfo << " ";
+				}
+				fpsInfo << ByteString(span.name).FromUtf8() << ": " << Format::Precision(2) << (span.duration / 1000.0) << "us";
+			}
+		}
 
-		int textWidth = Graphics::TextSize(fpsInfo.Build()).X - 1;
+		auto textSize = Graphics::TextSize(fpsInfo.Build());
+		int textWidth = textSize.X - 1;
 		int alpha = 255-introText*5;
-		g->BlendFilledRect(RectSized(Vec2{ 12, 12 }, Vec2{ textWidth+8, 15 }), 0x000000_rgb .WithAlpha(int(alpha*0.5)));
+		g->BlendFilledRect(RectSized(Vec2{ 12, 12 }, Vec2{ textWidth+8, textSize.Y + 5 }), 0x000000_rgb .WithAlpha(int(alpha*0.5)));
 		g->BlendText({ 16, 16 }, fpsInfo.Build(), 0x20D8FF_rgb .WithAlpha(int(alpha*0.75)));
 	}
 

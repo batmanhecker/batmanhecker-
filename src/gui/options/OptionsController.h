@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "simulation/SimulationSettings.h"
+#include "FpsLimit.h"
 
 class GameModel;
 class OptionsModel;
@@ -23,7 +24,11 @@ public:
 	void SetCustomGravityY(float y);
 	void SetAirMode(int airMode);
 	void SetAmbientAirTemperature(float ambientAirTemp);
+	void SetEdgePressure(float edgePressure);
+	void SetEdgeVelocityX(float edgeVelocityX);
+	void SetEdgeVelocityY(float edgeVelocityY);
 	void SetVorticityCoeff(float vorticityCoeff);
+	void SetConvectionMode(int convMode);
 	void SetEdgeMode(int edgeMode);
 	void SetTemperatureScale(TempScale temperatureScale);
 	void SetThreadedRendering(bool newThreadedRendering);
@@ -45,6 +50,8 @@ public:
 	void SetMomentumScroll(bool momentumScroll);
 	void SetRedirectStd(bool newRedirectStd);
 	void SetAutoStartupRequest(bool newAutoStartupRequest);
+	void SetFpsLimit(SimFpsLimit newFpsLimit);
+	void SetDrawLimit(DrawLimit newDrawLimit);
 	
 	void Exit();
 	OptionsView * GetView();

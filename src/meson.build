@@ -13,17 +13,20 @@ endif
 display_version = display_version.split('.')
 upstream_version = upstream_version.split('.')
 
+x86_kill_denormals = is_x86 and x86_sse_level != 0
+
 app_id = get_option('app_id')
 mod_id = get_option('mod_id')
 is_snapshot = get_option('snapshot')
 is_beta = get_option('beta')
 is_mod = mod_id > 0
-conf_data.set('X86', is_x86.to_string())
+conf_data.set('X86_KILL_DENORMALS', x86_kill_denormals.to_string())
 conf_data.set('BETA', is_beta.to_string())
 conf_data.set('MOD_ID', mod_id)
 conf_data.set('DEBUG', is_debug.to_string())
 conf_data.set('MOD', is_mod.to_string())
 conf_data.set('SNAPSHOT', is_snapshot.to_string())
+conf_data.set('EMSCRIPTEN', is_snapshot.to_string())
 conf_data.set('DISPLAY_VERSION_MAJOR', display_version[0].to_int())
 conf_data.set('DISPLAY_VERSION_MINOR', display_version[1].to_int())
 conf_data.set('BUILD_NUM', display_version[2].to_int())
@@ -140,7 +143,7 @@ else
 		'PowderToySDLCommon.cpp',
 	)
 endif
-if is_x86
+if x86_kill_denormals
 	powder_files += files('X86KillDenormals.cpp')
 endif
 
@@ -170,7 +173,7 @@ if resolve_vcs_tag == 'yes' or (resolve_vcs_tag == 'static_release_only' and not
 else
 	vcs_tag_conf_data = configuration_data()
 	vcs_tag_conf_data.set('VCS_TAG', '')
-	configure_file(
+	common_files += configure_file(
 		input: 'VcsTag.template.h',
 		output: 'VcsTag.h',
 		configuration: vcs_tag_conf_data
@@ -182,7 +185,6 @@ if host_platform == 'linux'
 	font_files += files('WindowIcon.cpp')
 endif
 
-subdir('bson')
 subdir('bzip2')
 subdir('client')
 subdir('common')
@@ -207,7 +209,7 @@ element_numbers_x = []
 foreach elem_name_id : simulation_elem_ids
 	element_numbers_x += 'X(@0@, @1@) \\'.format(elem_name_id[0], elem_name_id[1])
 endforeach
-configure_file(
+simulation_files += configure_file(
 	input: 'simulation/ElementNumbers.template.h',
 	output: 'ElementNumbers.h',
 	configuration: configuration_data({
@@ -220,7 +222,7 @@ if platform_clipboard
 	foreach impl_subsys_factory : clipboard_impl_factories
 		clipboard_impls_x += 'X(@0@, @1@) \\'.format(impl_subsys_factory[0], impl_subsys_factory[1])
 	endforeach
-	configure_file(
+	powder_files += configure_file(
 		input: 'common/clipboard/ClipboardImpls.template.h',
 		output: 'ClipboardImpls.h',
 		configuration: configuration_data({
@@ -233,7 +235,7 @@ tool_numbers_x = []
 foreach tool_name_id : simulation_tool_ids
 	tool_numbers_x += 'X(@0@, @1@) \\'.format(tool_name_id[0], tool_name_id[1])
 endforeach
-configure_file(
+powder_files += configure_file(
 	input: 'simulation/ToolNumbers.template.h',
 	output: 'ToolNumbers.h',
 	configuration: configuration_data({
@@ -241,7 +243,7 @@ configure_file(
 	}),
 )
 
-configure_file(
+common_files += configure_file(
 	input: 'Config.template.h',
 	output: 'Config.h',
 	configuration: conf_data
